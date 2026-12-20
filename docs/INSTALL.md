@@ -362,14 +362,14 @@ After updating `.env`, recreate the container so it picks up the new environment
 
 ### Arr stack (Seerr, Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr)
 
-Configure in this order — each service's API key is needed by the next:
+Configure in this order — each service's API key is needed by the next. The exact values in use (indexers, quality profile, naming, subtitles) and how to restore them from backup are in [`ARR.md`](ARR.md).
 
 **0. qBittorrent** (`https://qbit.michalklos.com`)
 - On first start a temporary password is printed to logs: `just logs qbittorrent | grep password`.
 - Log in with `admin` + temp password, then immediately set a permanent password: **Tools → Options → Web UI → Authentication**.
 - Do this **before** configuring Radarr/Sonarr — they store the password and will silently fail to add torrents if it changes later.
 - Set the default save path to `/data/downloads/complete`: **Tools → Options → Downloads → Default Save Path**.
-- Leave seeding limits disabled — Radarr/Sonarr remove torrents automatically after import (`removeCompletedDownloads` is enabled in both).
+- Seeding stops after 10 minutes (set by the seeded config). Radarr/Sonarr remove imported torrents once seeding has stopped (`removeCompletedDownloads` is enabled in both).
 
 **1. Prowlarr** (`https://prowlarr.michalklos.com`)
 - Create an admin account on first visit.

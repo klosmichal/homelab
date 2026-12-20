@@ -113,6 +113,7 @@ Retention is 8 weekly + 6 monthly, grouped by host and tag. A new compose named 
 - `docs/INSTALL.md` — full step-by-step deployment
 - `docs/JELLYFIN-TV.md` — LG G4 playback settings and measured codec compatibility
 - `docs/HA.md` — Home Assistant: integrations, devices, packages, known device issues, troubleshooting
+- `docs/ARR.md` — arr stack: restoring it, indexers, HD+ quality profile and other settings that live only in the apps' databases
 
 ## Keeping docs in sync with the stack
 
@@ -123,6 +124,7 @@ Update whichever of these the change touches:
 - `CLAUDE.md` — the service count, the networking model, the configuration section
 - `docs/INSTALL.md` — setup steps and the `.env` variable table
 - `docs/HA.md` — any change to a Home Assistant package, integration or automation-relevant device
+- `docs/ARR.md` — any change to an indexer, the HD+ profile or an arr app connection
 
 Verify against reality rather than trusting the existing text, which has drifted before:
 ```bash

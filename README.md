@@ -86,6 +86,8 @@ just up
 
 Full step-by-step instructions: [`docs/INSTALL.md`](docs/INSTALL.md)
 
+Arr stack settings and recovery: [`docs/ARR.md`](docs/ARR.md)
+
 ## Daily operations
 
 ```bash
