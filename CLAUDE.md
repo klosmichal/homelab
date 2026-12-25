@@ -70,6 +70,7 @@ An SMLIGHT SLZB-MR5U on the LAN (Ethernet) carries both radios; nothing is passe
 `configuration.yaml` is the only HA file the repo owns outright. `automations.yaml`, `scenes.yaml` and `scripts.yaml` are pull-only in `config-sync.sh` because the HA UI rewrites them, so repo-owned automations and scenes go into `config/homeassistant/packages/*.yaml` instead, loaded by `homeassistant: packages: !include_dir_named packages`. Those files push like any other config; the tradeoff is that they are not editable from the UI.
 
 - `packages/salon.yaml` — the living-room TRVZB regulates on the ALPSTUGA room sensor (`external` mode, fed by an automation), with a calibrated fallback to its own sensor when the room sensor is unavailable or frozen, push notifications, and the living-room scenes
+- `packages/lights.yaml` — a daily random plan that lights the living-room wall light (75 %) and Gniazdko #1 one at a time between 17:00 and 22:00, retrying because the plug often drops off Thread
 - `packages/updates.yaml` — a Sunday 10:00 push listing pending `update.*` entities; nothing installs automatically
 - `packages/dashboard.yaml` — `sensor.dom_problemy` and `sensor.dom_aktualizacje`, the counts behind the dashboard's badges
 

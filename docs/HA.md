@@ -154,6 +154,30 @@ All set real room temperatures, so they assume the valve is on `external`.
 The room loses only about 0.04 °C/h with the heating off, so deep setbacks
 are never reached within a night. Lowering the baseline is what saves energy.
 
+## Evening lights — `packages/lights.yaml`
+
+Every day between 17:00 and 22:00 Kinkiet salon (at 75 %) and Gniazdko #1 take
+turns, one at a time and in random order, each for a random 60–120 min with
+random gaps.
+
+- `sensor.wieczorne_swiatlo` holds the light whose turn it is, or `brak`. The
+  day's plan, drawn just after midnight, is in its `plan` attribute. Both
+  survive an HA restart.
+- `input_boolean.harmonogram_zapalil_kinkiet` and `…_gniazdko` mark a light
+  that the schedule itself switched on. A light that is already on when its
+  turn comes is left alone: neither dimmed nor switched off afterwards.
+- Both switching on and switching off are retried until the state confirms
+  them, because the plug is often unreachable (see the known issue below). If
+  it is unreachable when its turn starts, it comes on late and the turn is
+  shorter; if it is unreachable when its turn ends, it stays lit until it is
+  back, and can then overlap with Kinkiet.
+- To pause the schedule, switch off the automation "Światła - harmonogram:
+  włącz" and leave "…: wyłącz" on, so that a lit light still goes off.
+
+**The wall switch of Kinkiet must stay on.** Without power the bulb is
+`unavailable` and its turn is skipped. Żyrandol salon and Lampka biurowa are
+not in the schedule for that reason.
+
 ## Weekly update digest — `packages/updates.yaml`
 
 Sundays at 10:00, if any `update.*` entity is `on`, a push lists each one as
@@ -251,6 +275,14 @@ This incident is why the frozen-sensor detection exists. It first fired on
 matter-server logs `timeSynchronization.timeFailure` from node 1 every hour.
 The device never gets a valid time from the controller. Not known to be related
 to the freeze.
+
+### Gniazdko #1 drops off Thread
+
+Between 2026-12-16 and 2026-12-25 the plug was `unavailable` 56 times, 32 h in
+total: 9 min median, 5 times over an hour, almost 9 h at worst. matter-server
+logs a subscription timeout, failed probes and then a new session once the
+plug answers again. The cause is not known. The relay keeps its state
+meanwhile, and commands work within 0.1 s while the plug is reachable.
 
 ## Troubleshooting
 

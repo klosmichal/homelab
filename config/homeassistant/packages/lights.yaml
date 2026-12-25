@@ -1,0 +1,164 @@
+# Evening lights: every day between 17:00 and 22:00 the wall light and the lamp
+# on Gniazdko #1 take turns, one at a time and in random order, each for a
+# random 60-120 min.
+#
+# The day's plan is drawn once and kept in an attribute of
+# sensor.wieczorne_swiatlo, whose state is the light whose turn it is now, or
+# "brak". Trigger-based template sensors restore state and attributes, so an HA
+# restart neither redraws the plan nor loses the end of a running slot, which
+# a script with a two-hour `delay` would.
+#
+# The plug drops off the Thread network several times a day, mostly for
+# minutes, once for almost nine hours. It keeps its relay state meanwhile, so
+# both switching on and switching off are retried until the state confirms them.
+#
+# To pause the schedule, switch off "Światła - harmonogram: włącz" only; the
+# other automation still has to switch off a light that is already lit.
+
+# Set while a light is on because of the schedule, so that it never switches
+# off one that somebody turned on by hand.
+input_boolean:
+  harmonogram_zapalil_kinkiet:
+    name: Harmonogram zapalił kinkiet
+    icon: mdi:lightbulb-auto
+  harmonogram_zapalil_gniazdko:
+    name: Harmonogram zapalił gniazdko
+    icon: mdi:lightbulb-auto
+
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    variables:
+      dzis: "{{ now().strftime('%Y-%m-%d') }}"
+      # Two slots of at most 120 min always fit into the 300 min window. What
+      # is left over is split at random into the gaps before, between and after.
+      plan: >-
+        {% if state_attr('sensor.wieczorne_swiatlo', 'data') == dzis %}
+          {{ state_attr('sensor.wieczorne_swiatlo', 'plan') }}
+        {% else %}
+          {% set poczatek = 17 * 60 %}
+          {% set okno = 5 * 60 %}
+          {% set swiatla = [['light.kinkiet_salon', 'switch.gniazdko_1'],
+                            ['switch.gniazdko_1', 'light.kinkiet_salon']] | random %}
+          {% set czasy = [range(60, 121) | random, range(60, 121) | random] %}
+          {% set wolne = okno - czasy | sum %}
+          {% set przerwy = [range(wolne + 1) | random, range(wolne + 1) | random] | sort %}
+          {% set od = [poczatek + przerwy[0], poczatek + przerwy[1] + czasy[0]] %}
+          {% set ns = namespace(plan=[]) %}
+          {% for i in range(2) %}
+            {% set do = od[i] + czasy[i] %}
+            {% set ns.plan = ns.plan + [{
+              'swiatlo': swiatla[i],
+              'od': '%02d:%02d' | format(od[i] // 60, od[i] % 60),
+              'do': '%02d:%02d' | format(do // 60, do % 60)}] %}
+          {% endfor %}
+          {{ ns.plan }}
+        {% endif %}
+    sensor:
+      - name: Wieczorne światło
+        unique_id: wieczorne_swiatlo
+        icon: mdi:lightbulb-auto
+        state: >-
+          {% set teraz = now().strftime('%H:%M') %}
+          {% set ns = namespace(swiatlo='brak') %}
+          {% for s in plan if s['od'] <= teraz < s['do'] %}
+            {% set ns.swiatlo = s['swiatlo'] %}
+          {% endfor %}
+          {{ ns.swiatlo }}
+        attributes:
+          data: "{{ dzis }}"
+          plan: "{{ plan }}"
+
+automation:
+  - id: wieczorne_swiatlo_wlacz
+    alias: "Światła - harmonogram: włącz"
+    # The end of a turn restarts the run, which cancels a pending retry.
+    mode: restart
+    triggers:
+      # `to: null` ignores attribute-only changes, i.e. the new plan at midnight.
+      - trigger: state
+        entity_id: sensor.wieczorne_swiatlo
+        to: null
+    conditions:
+      # Coming back from a restart is not a turn change.
+      - condition: template
+        value_template: >-
+          {{ trigger.from_state is not none
+             and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+    actions:
+      - variables:
+          nowe: "{{ trigger.to_state.state }}"
+          znacznik: >-
+            {{ {'light.kinkiet_salon': 'input_boolean.harmonogram_zapalil_kinkiet',
+                'switch.gniazdko_1': 'input_boolean.harmonogram_zapalil_gniazdko'}.get(nowe, '') }}
+      - condition: template
+        value_template: "{{ znacznik != '' }}"
+      - wait_template: "{{ states(nowe) in ['on', 'off'] }}"
+      # One already on belongs to whoever turned it on.
+      - condition: template
+        value_template: "{{ is_state(nowe, 'off') }}"
+      - action: input_boolean.turn_on
+        target:
+          entity_id: "{{ znacznik }}"
+      - repeat:
+          sequence:
+            - wait_template: "{{ states(nowe) in ['on', 'off'] }}"
+            - action: "{{ nowe.split('.')[0] }}.turn_on"
+              continue_on_error: true
+              target:
+                entity_id: "{{ nowe }}"
+              data: "{{ {'brightness_pct': 75} if nowe == 'light.kinkiet_salon' else {} }}"
+            - wait_template: "{{ is_state(nowe, 'on') }}"
+              timeout: "00:00:30"
+          until: "{{ is_state(nowe, 'on') }}"
+
+  - id: wieczorne_swiatlo_wylacz
+    alias: "Światła - harmonogram: wyłącz"
+    mode: queued
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: sensor.wieczorne_swiatlo
+        to: null
+      - trigger: time_pattern
+        minutes: "/1"
+        # After the sensor's own tick on the full minute.
+        seconds: 30
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.wieczorne_swiatlo') not in ['unavailable', 'unknown'] }}"
+    actions:
+      - repeat:
+          for_each:
+            - swiatlo: light.kinkiet_salon
+              znacznik: input_boolean.harmonogram_zapalil_kinkiet
+            - swiatlo: switch.gniazdko_1
+              znacznik: input_boolean.harmonogram_zapalil_gniazdko
+          sequence:
+            - if: >-
+                {{ is_state(repeat.item.znacznik, 'on')
+                   and is_state(repeat.item.swiatlo, 'on')
+                   and not is_state('sensor.wieczorne_swiatlo', repeat.item.swiatlo) }}
+              then:
+                - action: "{{ repeat.item.swiatlo.split('.')[0] }}.turn_off"
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ repeat.item.swiatlo }}"
+                - wait_template: "{{ is_state(repeat.item.swiatlo, 'off') }}"
+                  timeout: "00:00:10"
+            # Done once it is confirmed off. An unreachable plug may still be
+            # lit, so it stays marked and is switched off when it comes back.
+            # An unreachable wall light has no power (wall switch off): it is
+            # dark, and whoever powers it up again wants it on.
+            - if: >-
+                {{ is_state(repeat.item.znacznik, 'on')
+                   and ((is_state(repeat.item.swiatlo, 'off')
+                         and not is_state('sensor.wieczorne_swiatlo', repeat.item.swiatlo))
+                        or (repeat.item.swiatlo == 'light.kinkiet_salon'
+                            and is_state(repeat.item.swiatlo, 'unavailable')
+                            and now() - states.light.kinkiet_salon.last_changed > timedelta(minutes=5))) }}
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id: "{{ repeat.item.znacznik }}"
